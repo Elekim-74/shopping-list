@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shopping list</title>
+<meta name="theme-color" content="#d93a22">
+<meta name="description" content="Shopping list grouped by store or category. Works offline; the list is kept on this device.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#14110f);--ink:light-dark(#1b1714,#f3ede8);--mute:light-dark(#6b625b,#a89d94);
+--line:light-dark(#ece6e1,#2c2622);--panel:light-dark(#f7f2ee,#1e1a17);
+--red:light-dark(#d93a22,#e5533b);--onred:#fff;--deep:light-dark(#7d1c0e,#ffb3a3);--tick:light-dark(#1f7a4d,#5fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:110px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+header{position:sticky;top:0;z-index:5;background:var(--red);color:var(--onred);padding:10px 12px 10px}
+.top{display:flex;align-items:center;gap:10px}
+h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
+.top>div{flex:1}
+#count{margin:2px 0 0;font-size:14px;opacity:.92}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row{margin-top:10px;flex-wrap:nowrap}
+.seg{display:flex;background:rgba(0,0,0,.22);border-radius:12px;padding:3px;flex:1 1 auto}
+.seg button{flex:1;border:0;background:none;color:var(--onred);padding:9px 6px;border-radius:9px;font-weight:700;min-height:44px}
+.seg button[aria-pressed=true]{background:#fff;color:#1b1714}
+.filter{flex:0 0 118px}
+.filter select,#q{width:100%;min-height:44px;border-radius:12px;border:0;padding:0 12px;font-size:16px;background:rgba(255,255,255,.95);color:#1b1714}
+#q{margin:12px 0 0;background:var(--panel);color:var(--ink);border:2px solid var(--line)}
+.iconbtn{border:0;background:rgba(0,0,0,.22);color:var(--onred);min-height:48px;padding:4px 12px;border-radius:12px;font-weight:700;font-size:14px;line-height:1.15}
+main{max-width:760px;margin:0 auto;padding:0 12px}
+#msg{margin:14px 4px;color:var(--mute)}#msg:empty{display:none}
+section{margin:14px 0 4px}
+.sh{display:flex;align-items:center;gap:8px;padding:10px 4px 6px;border-bottom:3px solid var(--ink)}
+.sh h2{margin:0;font-size:22px;line-height:1.1;flex:1;font-weight:800}
+.sh .n{color:var(--mute);font-size:14px;white-space:nowrap}
+.add{border:0;background:var(--panel);border-radius:10px;min-width:44px;min-height:44px;font-size:24px;line-height:1;color:var(--red);font-weight:700}
+h3{margin:14px 4px 2px;font-size:14px;font-weight:700;color:var(--deep)}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
+.tk{flex:1;display:flex;align-items:center;gap:12px;border:0;background:none;text-align:start;padding:10px 4px;min-height:52px}
+.box{flex:none;width:28px;height:28px;border-radius:8px;border:2.5px solid var(--mute);display:grid;place-items:center}
+.box svg{width:18px;height:18px;opacity:0}
+li.on .box{background:var(--tick);border-color:var(--tick)}
+li.on .box svg{opacity:1}
+.nm{display:block;font-size:17px;font-weight:500}
+li.off .nm{font-weight:700}
+.sub{display:block;font-size:13px;color:var(--mute);margin-top:1px}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--panel);color:var(--deep);margin-inline-start:6px;vertical-align:2px}
+.ed{border:0;background:none;min-width:44px;min-height:44px;border-radius:10px;color:var(--mute);font-size:22px;font-weight:800}
+.empty{color:var(--mute);font-size:14px;padding:10px 4px}
+#fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:6;border:0;background:var(--red);color:var(--onred);font-weight:800;font-size:18px;padding:0 22px;min-height:56px;border-radius:28px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+#shade{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--bg);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;max-width:760px;margin:0 auto;box-shadow:0 -6px 24px rgba(0,0,0,.25)}
+[hidden]{display:none!important}
+.sheet h2{margin:0 0 12px;font-size:24px;font-weight:800}
+label{display:block;font-size:14px;font-weight:700;margin:10px 0 4px}
+.sheet input,.sheet select{width:100%;min-height:48px;border:2px solid var(--line);border-radius:12px;padding:0 12px;font-size:16px;background:var(--panel)}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.btns button,.mg button{min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--panel);padding:0 16px;font-weight:700}
+.btns .main{background:var(--red);border-color:var(--red);color:var(--onred);flex:1}
+.danger{color:var(--red)}
+.confirm{background:var(--panel);border-radius:12px;padding:12px;margin-top:12px}
+.confirm p{margin:0 0 8px}
+.mg li{gap:6px;padding:6px 0;flex-wrap:wrap}
+.mg li input{flex:1 1 100%;min-height:44px}
+.mg button{min-height:44px;padding:0 12px}
+.mg h3{font-size:18px;color:var(--ink);margin:16px 0 4px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:11;background:var(--ink);color:var(--bg);border-radius:14px;padding:8px 8px 8px 16px;display:flex;gap:10px;align-items:center;max-width:calc(100% - 32px)}
+#toast button{border:0;background:none;color:var(--bg);font-weight:800;min-height:40px;padding:0 10px;text-decoration:underline}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.first{background:var(--panel);border-radius:14px;padding:14px 14px 4px;margin:14px 0}
+.first p{margin:0 0 10px}
+.bk{margin-top:18px}
+.bk h3{margin:0 0 4px;font-size:16px}
+@media(prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(30px);opacity:.4}}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><div><h1>Shopping list</h1><p id="count">Opening your list…</p></div><button class="iconbtn" id="mgBtn" type="button">Stores &amp;<br>backup</button></div>
+  <div class="row">
+    <div class="seg" role="group" aria-label="Group by">
+      <button type="button" id="vStore" aria-pressed="true">By store</button>
+      <button type="button" id="vCat" aria-pressed="false">By category</button>
+    </div>
+    <div class="filter"><select id="show" aria-label="Show">
+      <option value="all">All</option><option value="off">Unticked</option><option value="on">Ticked</option>
+    </select></div>
+  </div>
+</header>
+<main><input id="q" type="search" placeholder="Find an item" aria-label="Find an item" autocomplete="off"><p id="msg"></p><div class="first" id="first" hidden><p><b>Your list is empty on this phone.</b></p><p>To bring your list across, tap Load a backup and pick your backup file. Or tap Add item to start a new list.</p><div class="btns"><button type="button" class="main" id="firstLoad">Load a backup</button></div></div><div id="list"></div></main>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<button id="fab" type="button">+ Add item</button>
+
+<div id="shade" hidden></div>
+<form class="sheet" id="itemSheet" hidden>
+  <h2 id="isTitle">Add item</h2>
+  <label for="fName">Item</label><input id="fName" autocomplete="off" required>
+  <label for="fNote">Note (optional)</label><input id="fNote" autocomplete="off" placeholder="Size, price, brand…">
+  <label for="fStore">Store</label><select id="fStore"></select>
+  <input id="fNewStore" placeholder="New store name" autocomplete="off" hidden aria-label="New store name">
+  <label for="fCat">Category</label><select id="fCat"></select>
+  <input id="fNewCat" placeholder="New category name" autocomplete="off" hidden aria-label="New category name">
+  <div class="btns" id="addBtns"><button class="main" type="submit">Add</button><button type="button" id="addMore">Add and keep going</button><button type="button" class="close">Close</button></div>
+  <div class="btns" id="editBtns" hidden><button class="main" type="submit">Save</button><button type="button" id="upBtn">Move up</button><button type="button" id="downBtn">Move down</button><button type="button" class="danger" id="delBtn">Delete</button><button type="button" class="close">Close</button></div>
+  <div class="confirm" id="delAsk" hidden><p id="delText"></p><div class="btns" style="margin-top:0"><button type="button" class="main" id="delYes">Delete it</button><button type="button" id="delNo">Keep it</button></div></div>
+  <p class="note" id="fMsg"></p>
+</form>
+<div class="sheet mg" id="mgSheet" hidden>
+  <h2>Stores, categories &amp; backup</h2>
+  <div id="mgList"></div>
+  <div class="bk"><h3>Backup</h3>
+    <p class="note">Your list is kept only on this device. Save a backup now and then, for example to your Google Drive.</p>
+    <p class="note" id="bkWhen"></p>
+    <div class="btns"><button type="button" id="bkSave">Save a backup</button><button type="button" id="bkShare" hidden>Send a copy</button><button type="button" id="bkLoad">Load a backup</button></div>
+    <div class="confirm" id="bkAsk" hidden><p id="bkText"></p><div class="btns" style="margin-top:0"><button type="button" class="main" id="bkYes">Replace my list</button><button type="button" id="bkNo">Cancel</button></div></div>
+    <div class="btns" id="bkUndoRow" hidden><button type="button" id="bkUndo">Put back the list I had before loading</button></div>
+    <p class="note" id="bkMsg" aria-live="polite"></p>
+  </div>
+  <div class="btns"><button type="button" class="close main">Done</button></div>
+</div>
+<div id="toast" hidden><span id="toastText"></span><button type="button" id="undo">Undo</button></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const NONE = "";
+let db = null, items = new Map(), groups = new Map(), gotItems = false, gotGroups = false, fresh = false;
+let view = "store", show = "all", q = "", editing = null, lastDeleted = null, toastTimer = 0;
+try { view = localStorage.getItem("gl.view") || "store"; show = localStorage.getItem("gl.show") || "all"; } catch (e) {}
+
+const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name));
+const list = kind => [...groups.values()].filter(g => g.kind === kind).sort(byOrder);
+const gname = id => groups.get(id)?.name;
+const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const maxOrder = arr => arr.reduce((m, x) => Math.max(m, x.order ?? 0), 0);
+
+function setMsg(t) { $("msg").textContent = t; }
+
+function visible(it) {
+  if (show === "on" && !it.done) return false;
+  if (show === "off" && it.done) return false;
+  if (q && !(String(it.name) + " " + String(it.note || "")).toLowerCase().includes(q)) return false;
+  return true;
+}
+
+function render() {
+  const all = [...items.values()];
+  const off = all.filter(i => !i.done).length;
+  $("count").textContent = gotItems ? `${all.length} items · ${off} unticked · ${all.length - off} ticked` : "Opening your list…";
+  $("vStore").setAttribute("aria-pressed", view === "store");
+  $("vCat").setAttribute("aria-pressed", view === "cat");
+  $("show").value = show;
+  if (!gotItems || !gotGroups) return;
+  // names that appear more than once, so repeats are easy to spot
+  const seen = new Map();
+  for (const i of all) { const k = String(i.name).trim().toLowerCase(); seen.set(k, [...(seen.get(k) || []), i]); }
+  const where = i => [gname(i.store), gname(i.cat)].filter(Boolean).join(", ") || "no store or category";
+  const row = i => {
+    const twins = (seen.get(String(i.name).trim().toLowerCase()) || []).filter(x => x !== i);
+    const sub = [i.note ? esc(i.note) : "", twins.length ? "Also on list: " + twins.map(t => esc(where(t))).join("; ") : ""].filter(Boolean).join(" · ");
+    const chip = view === "cat" && gname(i.store) ? `<span class="chip">${esc(gname(i.store))}</span>` : "";
+    return `<li class="${i.done ? "on" : "off"}" data-id="${esc(i.id)}"><button type="button" class="tk" aria-pressed="${!!i.done}"><span class="box">${TICK}</span><span><span class="nm">${esc(i.name)}${chip}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</span></button><button type="button" class="ed" aria-label="Edit ${esc(i.name)}">⋯</button></li>`;
+  };
+  const sort = arr => arr.sort(byOrder);
+  const outer = view === "store" ? list("store") : list("cat");
+  const key = view === "store" ? "store" : "cat";
+  const sections = outer.map(g => ({ g, its: all.filter(i => i[key] === g.id) }));
+  const loose = all.filter(i => !groups.has(i[key]));
+  if (loose.length) sections.push({ g: { id: NONE, name: view === "store" ? "No store" : "No category" }, its: loose });
+  let html = "", shown = 0;
+  for (const { g, its } of sections) {
+    const vis = sort(its.filter(visible));
+    if ((q || show !== "all") && !vis.length) continue;
+    shown += vis.length;
+    const offN = its.filter(i => !i.done).length;
+    let body = "";
+    if (view === "store") {
+      // inside a store, keep the store's own category order, like the paper list
+      const cats = [{ id: NONE, name: "" }, ...list("cat")];
+      for (const c of cats) {
+        const sub = vis.filter(i => (groups.has(i.cat) ? i.cat : NONE) === c.id);
+        if (!sub.length) continue;
+        body += (c.name ? `<h3>${esc(c.name)}</h3>` : "") + `<ul>${sub.map(row).join("")}</ul>`;
+      }
+    } else body = `<ul>${vis.map(row).join("")}</ul>`;
+    if (!vis.length) body = `<p class="empty">Nothing here yet.</p>`;
+    html += `<section><div class="sh"><h2>${esc(g.name)}</h2><span class="n">${offN} unticked · ${its.length}</span><button type="button" class="add" data-g="${esc(g.id)}" aria-label="Add to ${esc(g.name)}">+</button></div>${body}</section>`;
+  }
+  $("list").innerHTML = html;
+  $("first").hidden = !!(all.length || groups.size);
+  if (!all.length && !groups.size) setMsg("");
+  else if (!shown && (q || show !== "all")) setMsg("No items match.");
+  else if (!$("msg").dataset.keep) setMsg("");
+}
+
+async function save(id, data) {
+  try { await db.doc("items/" + id).set(data); }
+  catch (e) { toast("That change didn't save. Check your connection and try again."); throw e; }
+}
+
+function toggle(id) {
+  const it = items.get(id); if (!it) return;
+  const next = { ...it, done: !it.done }; delete next.id;
+  items.set(id, { ...next, id }); render();
+  save(id, next).catch(() => { items.set(id, it); render(); });
+}
+
+// ---------- sheets ----------
+function openSheet(el) { $("shade").hidden = false; el.hidden = false; }
+function closeSheets() { $("shade").hidden = true; $("itemSheet").hidden = true; $("mgSheet").hidden = true; $("delAsk").hidden = true; $("bkAsk").hidden = true; editing = null; }
+function fillSelect(sel, kind, value) {
+  const opts = list(kind).map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("");
+  sel.innerHTML = `<option value="">${kind === "store" ? "No store" : "No category"}</option>${opts}<option value="__new">+ New ${kind === "store" ? "store" : "category"}…</option>`;
+  sel.value = groups.has(value) ? value : "";
+}
+function syncNew() { $("fNewStore").hidden = $("fStore").value !== "__new"; $("fNewCat").hidden = $("fCat").value !== "__new"; }
+function openItem(id, preset = {}) {
+  editing = id || null;
+  const it = id ? items.get(id) : null;
+  $("isTitle").textContent = it ? "Edit item" : "Add item";
+  $("fName").value = it ? it.name : ""; $("fNote").value = it ? (it.note || "") : "";
+  fillSelect($("fStore"), "store", it ? it.store : preset.store);
+  fillSelect($("fCat"), "cat", it ? it.cat : preset.cat);
+  $("fNewStore").value = ""; $("fNewCat").value = ""; syncNew();
+  $("addBtns").hidden = !!it; $("editBtns").hidden = !it; $("delAsk").hidden = true; $("fMsg").textContent = "";
+  openSheet($("itemSheet"));
+  if (!it) setTimeout(() => $("fName").focus(), 50);
+}
+async function groupFrom(sel, input, kind) {
+  if (sel.value !== "__new") return sel.value;
+  const name = input.value.trim(); if (!name) return "";
+  const ex = list(kind).find(g => g.name.toLowerCase() === name.toLowerCase()); if (ex) return ex.id;
+  const id = newId(kind === "store" ? "s-" : "c-");
+  const g = { kind, name, order: maxOrder(list(kind)) + 10 };
+  groups.set(id, { ...g, id });
+  await db.doc("groups/" + id).set(g);
+  return id;
+}
+async function submitItem(keepGoing) {
+  const name = $("fName").value.trim();
+  if (!name) { $("fMsg").textContent = "Type the item's name first."; $("fName").focus(); return; }
+  try {
+    const store = await groupFrom($("fStore"), $("fNewStore"), "store");
+    const cat = await groupFrom($("fCat"), $("fNewCat"), "cat");
+    const note = $("fNote").value.trim();
+    if (editing) {
+      const it = items.get(editing); if (!it) return closeSheets();
+      const next = { ...it, name, note, store, cat }; delete next.id;
+      if (it.store !== store || it.cat !== cat) next.order = maxOrder([...items.values()]) + 10;
+      items.set(editing, { ...next, id: editing }); render();
+      await save(editing, next); closeSheets();
+    } else {
+      const id = newId("i-");
+      const data = { name, note, done: false, store, cat, order: maxOrder([...items.values()]) + 10, added: Date.now() };
+      items.set(id, { ...data, id }); render();
+      await save(id, data);
+      if (keepGoing) {
+        $("fName").value = ""; $("fNote").value = ""; fillSelect($("fStore"), "store", store); fillSelect($("fCat"), "cat", cat); syncNew();
+        $("fMsg").textContent = `Added ${name}.`; $("fName").focus();
+      } else closeSheets();
+    }
+  } catch (e) { $("fMsg").textContent = "That didn't save. Check your connection and try again."; }
+}
+async function move(dir) {
+  const it = items.get(editing); if (!it) return;
+  const same = [...items.values()].filter(i => i.cat === it.cat && (view === "cat" || i.store === it.store)).sort(byOrder);
+  const k = same.findIndex(i => i.id === it.id), o = same[k + dir];
+  if (!o) { $("fMsg").textContent = dir < 0 ? "It's already at the top." : "It's already at the bottom."; return; }
+  let a = it.order ?? 0, b = o.order ?? 0; if (a === b) b = a + dir;
+  const A = { ...it, order: b }, B = { ...o, order: a };
+  items.set(it.id, A); items.set(o.id, B); render();
+  const strip = x => { const y = { ...x }; delete y.id; return y; };
+  try { await save(it.id, strip(A)); await save(o.id, strip(B)); $("fMsg").textContent = dir < 0 ? "Moved up." : "Moved down."; } catch (e) {}
+}
+async function del() {
+  const it = items.get(editing); if (!it) return closeSheets();
+  closeSheets(); items.delete(it.id); render();
+  try { await db.doc("items/" + it.id).delete(); lastDeleted = it; toast(`Deleted ${it.name}.`, true); }
+  catch (e) { items.set(it.id, it); render(); toast("That didn't delete. Try again."); }
+}
+function toast(t, undo) {
+  $("toastText").textContent = t; $("undo").hidden = !undo; $("toast").hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; lastDeleted = null; }, 7000);
+}
+
+// ---------- stores & categories ----------
+function renderMg() {
+  const block = kind => {
+    const gs = list(kind), key = kind === "store" ? "store" : "cat";
+    return `<h3>${kind === "store" ? "Stores" : "Categories"}</h3><ul>` + gs.map((g, n) => {
+      const used = [...items.values()].filter(i => i[key] === g.id).length;
+      return `<li data-g="${esc(g.id)}"><input value="${esc(g.name)}" aria-label="Name of ${esc(g.name)}"><button type="button" data-a="ren">Rename</button><button type="button" data-a="up" ${n ? "" : "disabled"} aria-label="Move ${esc(g.name)} up">↑</button><button type="button" data-a="down" ${n < gs.length - 1 ? "" : "disabled"} aria-label="Move ${esc(g.name)} down">↓</button><button type="button" class="danger" data-a="del" data-used="${used}">Delete</button></li>`;
+    }).join("") + `<li><input id="new-${kind}" placeholder="New ${kind === "store" ? "store" : "category"}" aria-label="New ${kind === "store" ? "store" : "category"}"><button type="button" data-a="add" data-k="${kind}">Add</button></li></ul>`;
+  };
+  $("mgList").innerHTML = block("store") + block("cat") + `<p class="note" id="mgMsg"></p>`;
+}
+async function mgAction(btn) {
+  const a = btn.dataset.a, li = btn.closest("li"), id = li?.dataset.g, g = groups.get(id);
+  const say = t => { const m = $("mgMsg"); if (m) m.textContent = t; };
+  try {
+    if (a === "add") {
+      const kind = btn.dataset.k, inp = $("new-" + kind), name = inp.value.trim();
+      if (!name) return say("Type a name first.");
+      if (list(kind).some(x => x.name.toLowerCase() === name.toLowerCase())) return say(`${name} is already there.`);
+      const nid = newId(kind === "store" ? "s-" : "c-"), data = { kind, name, order: maxOrder(list(kind)) + 10 };
+      groups.set(nid, { ...data, id: nid }); await db.doc("groups/" + nid).set(data); renderMg(); render(); say(`Added ${name}.`);
+    } else if (a === "ren" && g) {
+      const name = li.querySelector("input").value.trim(); if (!name || name === g.name) return;
+      const data = { kind: g.kind, name, order: g.order }; groups.set(id, { ...data, id }); await db.doc("groups/" + id).set(data); render(); say(`Renamed to ${name}.`);
+    } else if ((a === "up" || a === "down") && g) {
+      const gs = list(g.kind), k = gs.findIndex(x => x.id === id), o = gs[k + (a === "up" ? -1 : 1)]; if (!o) return;
+      let x = g.order, y = o.order; if (x === y) y = x + (a === "up" ? -1 : 1);
+      groups.set(id, { ...g, order: y }); groups.set(o.id, { ...o, order: x }); renderMg(); render();
+      await db.doc("groups/" + id).set({ kind: g.kind, name: g.name, order: y });
+      await db.doc("groups/" + o.id).set({ kind: o.kind, name: o.name, order: x });
+    } else if (a === "del" && g) {
+      const used = +btn.dataset.used, none = g.kind === "store" ? "No store" : "No category";
+      if (!li.dataset.sure) {
+        li.dataset.sure = "1"; btn.textContent = "Tap again to delete";
+        return say(used ? `${g.name} has ${used} item${used > 1 ? "s" : ""}. Deleting it keeps them, under ${none}.` : `Tap again to delete ${g.name}.`);
+      }
+      groups.delete(id); await db.doc("groups/" + id).delete(); renderMg(); render();
+      say(`Deleted ${g.name}.` + (used ? ` Its items are under ${none}.` : ""));
+    }
+  } catch (e) { say("That didn't save. Check your connection and try again."); }
+}
+
+// ---------- events ----------
+$("list").addEventListener("click", e => {
+  const li = e.target.closest("li[data-id]"), add = e.target.closest(".add");
+  if (add) { const g = add.dataset.g; return openItem(null, view === "store" ? { store: g } : { cat: g }); }
+  if (!li || !db) return;
+  if (e.target.closest(".ed")) openItem(li.dataset.id); else if (e.target.closest(".tk")) toggle(li.dataset.id);
+});
+$("vStore").onclick = () => { view = "store"; try { localStorage.setItem("gl.view", view); } catch (e) {} render(); };
+$("vCat").onclick = () => { view = "cat"; try { localStorage.setItem("gl.view", view); } catch (e) {} render(); };
+$("show").onchange = e => { show = e.target.value; try { localStorage.setItem("gl.show", show); } catch (x) {} render(); };
+$("q").addEventListener("input", e => { q = e.target.value.trim().toLowerCase(); render(); });
+$("fab").onclick = () => db && openItem(null);
+$("mgBtn").onclick = () => { renderMg(); showWhen(); bkSay(""); openSheet($("mgSheet")); };
+$("fStore").onchange = syncNew; $("fCat").onchange = syncNew;
+$("itemSheet").addEventListener("submit", e => { e.preventDefault(); submitItem(false); });
+$("addMore").onclick = () => submitItem(true);
+$("upBtn").onclick = () => move(-1); $("downBtn").onclick = () => move(1);
+$("delBtn").onclick = () => { const it = items.get(editing); $("delText").textContent = `Delete ${it ? it.name : "this item"} from the list?`; $("delAsk").hidden = false; };
+$("delNo").onclick = () => { $("delAsk").hidden = true; };
+$("delYes").onclick = del;
+$("mgList").addEventListener("click", e => { const b = e.target.closest("button[data-a]"); if (b) mgAction(b); });
+document.querySelectorAll(".close").forEach(b => b.onclick = closeSheets);
+$("shade").onclick = closeSheets;
+addEventListener("keydown", e => { if (e.key === "Escape") closeSheets(); });
+$("undo").onclick = async () => {
+  const it = lastDeleted; if (!it) return; lastDeleted = null; $("toast").hidden = true;
+  const data = { ...it }; delete data.id; items.set(it.id, it); render();
+  try { await save(it.id, data); } catch (e) {}
+};
+
+// ---------- data: kept on this device ----------
+const KEY = "gl.data.v1", PREV = "gl.data.before-load", WHEN = "gl.lastBackup";
+const ITEM_KEYS = ["name", "note", "done", "store", "cat", "order", "added"];
+const GROUP_KEYS = ["kind", "name", "order"];
+let store = { items: {}, groups: {} };
+function readStore() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.items && s.groups) return s; } catch (e) {}
+  return { items: {}, groups: {} };
+}
+function writeStore() { localStorage.setItem(KEY, JSON.stringify(store)); }
+function fromStore() {
+  items = new Map(Object.entries(store.items).map(([id, d]) => [id, { ...d, id }]));
+  groups = new Map(Object.entries(store.groups).map(([id, d]) => [id, { ...d, id }]));
+  gotItems = gotGroups = fresh = true;
+}
+db = {
+  doc(path) {
+    const [col, id] = path.split("/");
+    return {
+      async set(d) {
+        const had = Object.prototype.hasOwnProperty.call(store[col], id), prev = store[col][id];
+        store[col][id] = JSON.parse(JSON.stringify(d));
+        try { writeStore(); } catch (e) { if (had) store[col][id] = prev; else delete store[col][id]; throw e; }
+      },
+      async delete() {
+        const prev = store[col][id]; delete store[col][id];
+        try { writeStore(); } catch (e) { if (prev !== undefined) store[col][id] = prev; throw e; }
+      },
+    };
+  },
+};
+
+// ---------- backup ----------
+const ymd = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
+const auDate = iso => { if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) { const [y, m, dd] = iso.split("-").map(Number); return new Date(y, m - 1, dd).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }); } const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("en-AU", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }); };
+function backupObject() {
+  const strip = (x, keys) => Object.fromEntries(keys.filter(k => x[k] !== undefined).map(k => [k, x[k]]));
+  return { app: "shopping-list", version: 1, exported: new Date().toISOString(),
+    items: [...items.values()].sort(byOrder).map(i => ({ id: i.id, ...strip(i, ITEM_KEYS) })),
+    groups: [...groups.values()].sort(byOrder).map(g => ({ id: g.id, ...strip(g, GROUP_KEYS) })) };
+}
+function backupFile() {
+  const name = `shopping-list-backup-${ymd()}.json`;
+  return { name, blob: new Blob([JSON.stringify(backupObject(), null, 1)], { type: "application/json" }) };
+}
+function markBackup() { try { localStorage.setItem(WHEN, new Date().toISOString()); } catch (e) {} showWhen(); }
+function showWhen() {
+  let w = null, p = null;
+  try { w = localStorage.getItem(WHEN); p = localStorage.getItem(PREV); } catch (e) {}
+  $("bkWhen").textContent = w ? `Last backup from this device: ${auDate(w)}.` : "No backup saved from this device yet.";
+  $("bkUndoRow").hidden = !p;
+}
+function bkSay(t) { $("bkMsg").textContent = t; }
+$("bkSave").onclick = () => {
+  const { name, blob } = backupFile();
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  markBackup(); bkSay(`Saved ${name} to your downloads. You can move it to Google Drive from there.`);
+};
+try {
+  const probe = new File(["{}"], "x.json", { type: "application/json" });
+  $("bkShare").hidden = !(navigator.canShare && navigator.canShare({ files: [probe] }));
+} catch (e) {}
+$("bkShare").onclick = async () => {
+  const { name, blob } = backupFile();
+  try { await navigator.share({ files: [new File([blob], name, { type: "application/json" })], title: name }); markBackup(); bkSay(`Sent ${name}.`); }
+  catch (e) { if (!e || e.name !== "AbortError") bkSay("That copy didn't send. Try Save a backup instead."); }
+};
+let pending = null;
+function cleanBackup(o) {
+  if (!o || !Array.isArray(o.items) || !Array.isArray(o.groups)) throw new Error("This file isn't a shopping list backup.");
+  const out = { items: {}, groups: {} };
+  for (const g of o.groups) {
+    if (!g || typeof g.id !== "string" || !g.id || typeof g.name !== "string" || (g.kind !== "store" && g.kind !== "cat")) throw new Error("A store or category in this file is damaged, so nothing was loaded.");
+    out.groups[g.id] = { kind: g.kind, name: g.name, order: Number(g.order) || 0 };
+  }
+  for (const i of o.items) {
+    if (!i || typeof i.id !== "string" || !i.id || typeof i.name !== "string") throw new Error("An item in this file is damaged, so nothing was loaded.");
+    const d = { name: i.name, note: typeof i.note === "string" ? i.note : "", done: !!i.done,
+      store: typeof i.store === "string" ? i.store : "", cat: typeof i.cat === "string" ? i.cat : "", order: Number(i.order) || 0 };
+    if (Number.isFinite(i.added)) d.added = i.added;
+    out.items[i.id] = d;
+  }
+  return out;
+}
+function askLoad() { bkSay(""); $("file").value = ""; $("file").click(); }
+$("bkLoad").onclick = askLoad;
+$("firstLoad").onclick = askLoad;
+$("file").onchange = async () => {
+  const f = $("file").files[0]; if (!f) return;
+  if ($("mgSheet").hidden) { renderMg(); showWhen(); openSheet($("mgSheet")); }
+  try {
+    const o = JSON.parse(await f.text()); pending = cleanBackup(o);
+    const n = Object.keys(pending.items).length, gs = Object.values(pending.groups);
+    const st = gs.filter(g => g.kind === "store").length, ct = gs.length - st;
+    const when = o.exported && auDate(o.exported) ? ` from ${auDate(o.exported)}` : "";
+    const now = items.size;
+    $("bkText").textContent = `This backup${when} has ${n} item${n === 1 ? "" : "s"}, ${st} store${st === 1 ? "" : "s"} and ${ct} categor${ct === 1 ? "y" : "ies"}. ` +
+      (now ? `Loading it replaces the ${now} item${now === 1 ? "" : "s"} on this device. You can put them back afterwards.` : "Load it onto this device?");
+    $("bkAsk").hidden = false; $("bkYes").focus();
+  } catch (e) { pending = null; bkSay(e instanceof SyntaxError ? "This file isn't a shopping list backup." : e.message); }
+};
+$("bkNo").onclick = () => { pending = null; $("bkAsk").hidden = true; bkSay("Nothing changed."); };
+$("bkYes").onclick = () => {
+  if (!pending) return;
+  const old = JSON.stringify(store);
+  try {
+    if (items.size || groups.size) localStorage.setItem(PREV, old);
+    store = pending; writeStore();
+  } catch (e) { store = JSON.parse(old); bkSay("That didn't load. Your list is unchanged."); return; }
+  pending = null; $("bkAsk").hidden = true; fromStore(); render(); renderMg(); showWhen();
+  bkSay(`Loaded ${items.size} items.`);
+};
+$("bkUndo").onclick = () => {
+  let p = null; try { p = JSON.parse(localStorage.getItem(PREV)); } catch (e) {}
+  if (!p || !p.items) return;
+  const cur = JSON.stringify(store);
+  try { store = p; writeStore(); localStorage.removeItem(PREV); }
+  catch (e) { store = JSON.parse(cur); bkSay("That didn't work. Your list is unchanged."); return; }
+  fromStore(); render(); renderMg(); showWhen(); bkSay(`Put back your earlier list of ${items.size} items.`);
+};
+addEventListener("storage", e => { if (e.key === KEY) { store = readStore(); fromStore(); render(); } });
+
+function start() {
+  store = readStore(); fromStore(); render();
+  try { navigator.storage?.persist?.(); } catch (e) {}
+  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+start();
+}
+</script>
+</body>
+</html>
