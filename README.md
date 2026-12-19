@@ -8,6 +8,7 @@ A simple phone shopping list that you install from the browser. It groups items 
 - Tick items off as you shop. Ticked items stay on the list for next time.
 - Add, edit, move and delete items, stores and categories.
 - Search the list.
+- Add items sent from the Family Specials meal planner, by link or file. You see them first, and nothing else on your list changes.
 - Works offline once it has been opened.
 
 ## Where your list is kept

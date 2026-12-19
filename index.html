@@ -59,6 +59,13 @@ li.off .nm{font-weight:700}
 #shade{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--bg);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;max-width:760px;margin:0 auto;box-shadow:0 -6px 24px rgba(0,0,0,.25)}
 [hidden]{display:none!important}
+.adlist{list-style:none;margin:8px 0;padding:0;max-height:40vh;overflow:auto}
+.adlist li{padding:6px 0;border-bottom:1px solid rgba(127,127,127,.25)}
+.adlist small{display:block;opacity:.75}
+.adtick{border:0;padding:0;margin:8px 0;display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center}
+.adtick legend{font-size:14px;font-weight:700;margin-bottom:6px}
+.sheet .adtick label{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:16px;font-weight:600;min-height:44px}
+.sheet .adtick input{width:22px;height:22px;min-height:0;margin:0;padding:0}
 .sheet h2{margin:0 0 12px;font-size:24px;font-weight:800}
 label{display:block;font-size:14px;font-weight:700;margin:10px 0 4px}
 .sheet input,.sheet select{width:100%;min-height:48px;border:2px solid var(--line);border-radius:12px;padding:0 12px;font-size:16px;background:var(--panel)}
@@ -125,6 +132,17 @@ label{display:block;font-size:14px;font-weight:700;margin:10px 0 4px}
     <p class="note" id="bkMsg" aria-live="polite"></p>
   </div>
   <div class="btns"><button type="button" class="close main">Done</button></div>
+</div>
+<div class="sheet mg" id="addSheet" hidden>
+  <h2 id="adTitle">Add items to your list</h2>
+  <p class="note" id="adText"></p>
+  <ul id="adList" class="adlist"></ul>
+  <fieldset class="adtick"><legend>Put these on the list as</legend>
+    <label><input type="radio" name="adState" value="on" checked> Ticked (need it)</label>
+    <label><input type="radio" name="adState" value="off"> Unticked</label>
+  </fieldset>
+  <div class="btns"><button type="button" class="main" id="adYes">Add them</button><button type="button" id="adNo">Not now</button></div>
+  <p class="note" id="adMsg" aria-live="polite"></p>
 </div>
 <div id="toast" hidden><span id="toastText"></span><button type="button" id="undo">Undo</button></div>
 
@@ -217,7 +235,7 @@ function toggle(id) {
 
 // ---------- sheets ----------
 function openSheet(el) { $("shade").hidden = false; el.hidden = false; }
-function closeSheets() { $("shade").hidden = true; $("itemSheet").hidden = true; $("mgSheet").hidden = true; $("delAsk").hidden = true; $("bkAsk").hidden = true; editing = null; }
+function closeSheets() { $("shade").hidden = true; $("itemSheet").hidden = true; $("mgSheet").hidden = true; $("addSheet").hidden = true; $("delAsk").hidden = true; $("bkAsk").hidden = true; editing = null; }
 function fillSelect(sel, kind, value) {
   const opts = list(kind).map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("");
   sel.innerHTML = `<option value="">${kind === "store" ? "No store" : "No category"}</option>${opts}<option value="__new">+ New ${kind === "store" ? "store" : "category"}…</option>`;
@@ -457,7 +475,9 @@ $("file").onchange = async () => {
   const f = $("file").files[0]; if (!f) return;
   if ($("mgSheet").hidden) { renderMg(); showWhen(); openSheet($("mgSheet")); }
   try {
-    const o = JSON.parse(await f.text()); pending = cleanBackup(o);
+    const o = JSON.parse(await f.text());
+    if (o && o.app === "shopping-list-add") { closeSheets(); showAdd(o); return; }
+    pending = cleanBackup(o);
     const n = Object.keys(pending.items).length, gs = Object.values(pending.groups);
     const st = gs.filter(g => g.kind === "store").length, ct = gs.length - st;
     const when = o.exported && auDate(o.exported) ? ` from ${auDate(o.exported)}` : "";
@@ -486,10 +506,88 @@ $("bkUndo").onclick = () => {
   catch (e) { store = JSON.parse(cur); bkSay("That didn't work. Your list is unchanged."); return; }
   fromStore(); render(); renderMg(); showWhen(); bkSay(`Put back your earlier list of ${items.size} items.`);
 };
+// ---------- add items sent by another app (Family Specials), without replacing the list ----------
+// Format: { app: "shopping-list-add", version: 1, source, made, items: [{ name, note, store, cat, catWords: [] }] }
+let adding = null;
+const norm = x => String(x ?? "").trim().toLowerCase();
+function cleanAdd(o) {
+  if (!o || o.app !== "shopping-list-add" || !Array.isArray(o.items)) throw new Error("These aren't items this list can add.");
+  const src = typeof o.source === "string" && o.source.trim() ? o.source.trim().slice(0, 40) : "another app";
+  const items = o.items.filter(i => i && typeof i.name === "string" && i.name.trim()).slice(0, 200).map(i => ({
+    name: i.name.trim().slice(0, 80), note: typeof i.note === "string" ? i.note.trim().slice(0, 160) : "",
+    store: typeof i.store === "string" ? i.store.trim().slice(0, 40) : "", cat: typeof i.cat === "string" ? i.cat.trim().slice(0, 40) : "",
+    catWords: Array.isArray(i.catWords) ? i.catWords.filter(w => typeof w === "string" && w.trim()).slice(0, 8).map(norm) : [] }));
+  if (!items.length) throw new Error("There were no items to add.");
+  return { src, made: typeof o.made === "string" ? o.made : "", items };
+}
+function planAdd(a) {
+  // Works out, without changing anything, what adding would do. Deterministic: same list + same items = same plan.
+  const byName = new Map(); for (const i of items.values()) if (!byName.has(norm(i.name))) byName.set(norm(i.name), i);
+  const findGroup = (kind, name) => [...groups.values()].find(g => g.kind === kind && norm(g.name) === norm(name));
+  const findCat = (name, words) => findGroup("cat", name) || list("cat").find(g => words.some(w => norm(g.name).includes(w)));
+  return a.items.map(x => {
+    const have = byName.get(norm(x.name));
+    if (have) return { x, have, store: have.store, cat: have.cat };
+    const st = x.store ? findGroup("store", x.store) : null, ct = findCat(x.cat, x.catWords);
+    return { x, have: null, store: st ? st.id : "", newStore: x.store && !st ? x.store : "", cat: ct ? ct.id : "" };
+  });
+}
+function showAdd(o) {
+  let a; try { a = cleanAdd(o); } catch (e) { setMsg(e.message); return; }
+  adding = { a, plan: planAdd(a) };
+  const back = adding.plan.filter(p => p.have).length, fresh = adding.plan.length - back;
+  const ns = [...new Set(adding.plan.map(p => p.newStore).filter(Boolean))];
+  $("adTitle").textContent = `Add ${adding.plan.length} item${adding.plan.length === 1 ? "" : "s"} from ${a.src}?`;
+  $("adText").textContent = `${fresh} new, and ${back} already on your list${back ? ", which keep their own store and category" : ""}.` +
+    (ns.length ? ` New store${ns.length > 1 ? "s" : ""}: ${ns.join(", ")}.` : "") + " Nothing else on your list changes, and you can undo it afterwards.";
+  $("adList").innerHTML = adding.plan.map(p => `<li><b>${esc(p.x.name)}</b>${p.have ? " <small>Already on your list</small>" : ""}<small>${esc([p.x.note, [gname(p.store) || p.newStore, gname(p.cat)].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</small></li>`).join("");
+  $("adMsg").textContent = ""; openSheet($("addSheet")); $("adYes").focus();
+}
+$("adNo").onclick = () => { adding = null; closeSheets(); setMsg("Nothing was added."); };
+$("adYes").onclick = () => {
+  if (!adding) return;
+  const done = document.querySelector('input[name="adState"]:checked')?.value === "on";
+  const old = JSON.stringify(store), next = JSON.parse(old), tag = `(${adding.a.src})`;
+  const storeIds = new Map();
+  let order = maxOrder([...items.values()]);
+  for (const p of adding.plan) {
+    let sid = p.store;
+    if (!sid && p.newStore) {
+      sid = storeIds.get(norm(p.newStore));
+      if (!sid) { sid = newId("s-"); storeIds.set(norm(p.newStore), sid);
+        next.groups[sid] = { kind: "store", name: p.newStore, order: Object.values(next.groups).filter(g => g.kind === "store").reduce((m, g) => Math.max(m, g.order || 0), 0) + 10 }; }
+    }
+    if (p.have) {
+      const d = next.items[p.have.id];
+      // keep the person's own note; replace only the part this app added last time
+      const mine = String(d.note || "").split(" · ").filter(part => !part.endsWith(tag)).join(" · ");
+      const theirs = p.x.note ? (p.x.note.endsWith(tag) ? p.x.note : `${p.x.note} ${tag}`) : "";
+      d.note = [mine, theirs].filter(Boolean).join(" · "); d.done = done;
+    } else {
+      order += 10;
+      next.items[newId("i-")] = { name: p.x.name, note: p.x.note ? (p.x.note.endsWith(tag) ? p.x.note : `${p.x.note} ${tag}`) : "", done, store: sid || "", cat: p.cat || "", order, added: Date.now() };
+    }
+  }
+  try { localStorage.setItem(PREV, old); store = next; writeStore(); }
+  catch (e) { store = JSON.parse(old); $("adMsg").textContent = "That didn't save. Your list is unchanged."; return; }
+  const n = adding.plan.length; adding = null; closeSheets(); fromStore(); render(); showWhen();
+  setMsg(`Added ${n} item${n === 1 ? "" : "s"}. To take them off again, open Stores & backup and tap Put back the list I had before.`);
+};
+function addFromLink() {
+  const m = /^#add=([A-Za-z0-9_-]+)$/.exec(location.hash || "");
+  if (!m) return;
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  store = readStore(); fromStore(); render(); // always add to the list as saved on this phone right now
+  try {
+    const b = m[1].replace(/-/g, "+").replace(/_/g, "/"), txt = decodeURIComponent(escape(atob(b + "===".slice((b.length + 3) % 4))));
+    showAdd(JSON.parse(txt));
+  } catch (e) { setMsg("That link didn't hold a list this app can read, so nothing was added."); }
+}
+addEventListener("hashchange", addFromLink);
 addEventListener("storage", e => { if (e.key === KEY) { store = readStore(); fromStore(); render(); } });
 
 function start() {
-  store = readStore(); fromStore(); render();
+  store = readStore(); fromStore(); render(); addFromLink();
   try { navigator.storage?.persist?.(); } catch (e) {}
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
 }
