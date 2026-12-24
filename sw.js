@@ -1,6 +1,6 @@
 // Keeps the app's own files on the phone so it opens with no signal.
 // Your list itself is never stored here; it stays in the browser's storage on this device.
-const CACHE = "shopping-list-v2";
+const CACHE = "shopping-list-v3";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

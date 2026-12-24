@@ -62,6 +62,11 @@ li.off .nm{font-weight:700}
 .adlist{list-style:none;margin:8px 0;padding:0;max-height:40vh;overflow:auto}
 .adlist li{padding:6px 0;border-bottom:1px solid rgba(127,127,127,.25)}
 .adlist small{display:block;opacity:.75}
+.adlist h4{margin:10px 0 2px;font-size:14px}
+.tidy{display:flex;gap:8px;flex-wrap:wrap;margin:0 4px 6px}
+.tidy button{min-height:44px;border-radius:22px;padding:0 16px;font-weight:700;border:2px solid currentColor;background:transparent;color:inherit}
+.chip.menu{background:#e8f1e4;color:#2c5a1e}
+.sheet .adtick.old label{font-weight:600}
 .adtick{border:0;padding:0;margin:8px 0;display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center}
 .adtick legend{font-size:14px;font-weight:700;margin-bottom:6px}
 .sheet .adtick label{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:16px;font-weight:600;min-height:44px}
@@ -102,7 +107,7 @@ label{display:block;font-size:14px;font-weight:700;margin:10px 0 4px}
     </select></div>
   </div>
 </header>
-<main><input id="q" type="search" placeholder="Find an item" aria-label="Find an item" autocomplete="off"><p id="msg"></p><div class="first" id="first" hidden><p><b>Your list is empty on this phone.</b></p><p>To bring your list across, tap Load a backup and pick your backup file. Or tap Add item to start a new list.</p><div class="btns"><button type="button" class="main" id="firstLoad">Load a backup</button></div></div><div id="list"></div></main>
+<main><input id="q" type="search" placeholder="Find an item" aria-label="Find an item" autocomplete="off"><div class="tidy" id="tidyRow" hidden><button type="button" id="doneShop" hidden>Done shopping</button><button type="button" id="untickAll">Untick all</button></div><p id="msg"></p><div class="first" id="first" hidden><p><b>Your list is empty on this phone.</b></p><p>To bring your list across, tap Load a backup and pick your backup file. Or tap Add item to start a new list.</p><div class="btns"><button type="button" class="main" id="firstLoad">Load a backup</button></div></div><div id="list"></div></main>
 <input type="file" id="file" accept=".json,application/json" hidden>
 <button id="fab" type="button">+ Add item</button>
 
@@ -137,12 +142,21 @@ label{display:block;font-size:14px;font-weight:700;margin:10px 0 4px}
   <h2 id="adTitle">Add items to your list</h2>
   <p class="note" id="adText"></p>
   <ul id="adList" class="adlist"></ul>
+  <fieldset class="adtick old" id="adOldBox" hidden><legend id="adOldLegend"></legend>
+    <label><input type="checkbox" id="adOld" checked> <span id="adOldText"></span></label>
+  </fieldset>
   <fieldset class="adtick"><legend>Put these on the list as</legend>
     <label><input type="radio" name="adState" value="on" checked> Ticked (need it)</label>
     <label><input type="radio" name="adState" value="off"> Unticked</label>
   </fieldset>
   <div class="btns"><button type="button" class="main" id="adYes">Add them</button><button type="button" id="adNo">Not now</button></div>
   <p class="note" id="adMsg" aria-live="polite"></p>
+</div>
+<div class="sheet mg" id="tidySheet" hidden>
+  <h2 id="tdTitle"></h2>
+  <p class="note" id="tdText"></p>
+  <ul id="tdList" class="adlist"></ul>
+  <div class="btns"><button type="button" class="main" id="tdYes"></button><button type="button" id="tdNo">Cancel</button></div>
 </div>
 <div id="toast" hidden><span id="toastText"></span><button type="button" id="undo">Undo</button></div>
 
@@ -153,7 +167,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const NONE = "";
 let db = null, items = new Map(), groups = new Map(), gotItems = false, gotGroups = false, fresh = false;
-let view = "store", show = "all", q = "", editing = null, lastDeleted = null, toastTimer = 0;
+let view = "store", show = "all", q = "", editing = null, lastDeleted = null, toastTimer = 0, undoFn = null, tidyAsk = null;
 try { view = localStorage.getItem("gl.view") || "store"; show = localStorage.getItem("gl.show") || "all"; } catch (e) {}
 
 const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name));
@@ -185,8 +199,8 @@ function render() {
   const where = i => [gname(i.store), gname(i.cat)].filter(Boolean).join(", ") || "no store or category";
   const row = i => {
     const twins = (seen.get(String(i.name).trim().toLowerCase()) || []).filter(x => x !== i);
-    const sub = [i.note ? esc(i.note) : "", twins.length ? "Also on list: " + twins.map(t => esc(where(t))).join("; ") : ""].filter(Boolean).join(" · ");
-    const chip = view === "cat" && gname(i.store) ? `<span class="chip">${esc(gname(i.store))}</span>` : "";
+    const sub = [i.note ? esc(i.note) : "", i.menuUse && i.menuNote ? "This week's menu: " + esc(i.menuNote) : "", twins.length ? "Also on list: " + twins.map(t => esc(where(t))).join("; ") : ""].filter(Boolean).join(" · ");
+    const chip = (view === "cat" && gname(i.store) ? `<span class="chip">${esc(gname(i.store))}</span>` : "") + (i.menu ? `<span class="chip menu">Menu, ${esc(weekWords(i.menu.week))}</span>` : "");
     return `<li class="${i.done ? "on" : "off"}" data-id="${esc(i.id)}"><button type="button" class="tk" aria-pressed="${!!i.done}"><span class="box">${TICK}</span><span><span class="nm">${esc(i.name)}${chip}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</span></button><button type="button" class="ed" aria-label="Edit ${esc(i.name)}">⋯</button></li>`;
   };
   const sort = arr => arr.sort(byOrder);
@@ -215,6 +229,7 @@ function render() {
     html += `<section><div class="sh"><h2>${esc(g.name)}</h2><span class="n">${offN} unticked · ${its.length}</span><button type="button" class="add" data-g="${esc(g.id)}" aria-label="Add to ${esc(g.name)}">+</button></div>${body}</section>`;
   }
   $("list").innerHTML = html;
+  $("tidyRow").hidden = !all.length; $("doneShop").hidden = !all.some(i => isMenu(i, "Family Specials") || i.menuUse);
   $("first").hidden = !!(all.length || groups.size);
   if (!all.length && !groups.size) setMsg("");
   else if (!shown && (q || show !== "all")) setMsg("No items match.");
@@ -235,7 +250,7 @@ function toggle(id) {
 
 // ---------- sheets ----------
 function openSheet(el) { $("shade").hidden = false; el.hidden = false; }
-function closeSheets() { $("shade").hidden = true; $("itemSheet").hidden = true; $("mgSheet").hidden = true; $("addSheet").hidden = true; $("delAsk").hidden = true; $("bkAsk").hidden = true; editing = null; }
+function closeSheets() { $("shade").hidden = true; $("itemSheet").hidden = true; $("mgSheet").hidden = true; $("addSheet").hidden = true; $("tidySheet").hidden = true; tidyAsk = null; $("delAsk").hidden = true; $("bkAsk").hidden = true; editing = null; }
 function fillSelect(sel, kind, value) {
   const opts = list(kind).map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("");
   sel.innerHTML = `<option value="">${kind === "store" ? "No store" : "No category"}</option>${opts}<option value="__new">+ New ${kind === "store" ? "store" : "category"}…</option>`;
@@ -307,8 +322,9 @@ async function del() {
   catch (e) { items.set(it.id, it); render(); toast("That didn't delete. Try again."); }
 }
 function toast(t, undo) {
-  $("toastText").textContent = t; $("undo").hidden = !undo; $("toast").hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; lastDeleted = null; }, 7000);
+  undoFn = typeof undo === "function" ? undo : undo ? undoDelete : null;
+  $("toastText").textContent = t; $("undo").hidden = !undoFn; $("toast").hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; lastDeleted = null; undoFn = null; }, 9000);
 }
 
 // ---------- stores & categories ----------
@@ -377,15 +393,18 @@ $("mgList").addEventListener("click", e => { const b = e.target.closest("button[
 document.querySelectorAll(".close").forEach(b => b.onclick = closeSheets);
 $("shade").onclick = closeSheets;
 addEventListener("keydown", e => { if (e.key === "Escape") closeSheets(); });
-$("undo").onclick = async () => {
-  const it = lastDeleted; if (!it) return; lastDeleted = null; $("toast").hidden = true;
+$("undo").onclick = () => { const f = undoFn; undoFn = null; $("toast").hidden = true; if (f) f(); };
+async function undoDelete() {
+  const it = lastDeleted; if (!it) return; lastDeleted = null;
   const data = { ...it }; delete data.id; items.set(it.id, it); render();
   try { await save(it.id, data); } catch (e) {}
 };
 
 // ---------- data: kept on this device ----------
 const KEY = "gl.data.v1", PREV = "gl.data.before-load", WHEN = "gl.lastBackup";
-const ITEM_KEYS = ["name", "note", "done", "store", "cat", "order", "added"];
+const ITEM_KEYS = ["name", "note", "done", "store", "cat", "order", "added", "menu", "menuUse", "menuNote"];
+const WEEK = /^\d{4}-\d{2}-\d{2}$/;
+const weekWords = w => { if (!WEEK.test(w || "")) return "earlier"; const [y, m, d] = w.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-AU", { day: "numeric", month: "short" }); };
 const GROUP_KEYS = ["kind", "name", "order"];
 let store = { items: {}, groups: {} };
 function readStore() {
@@ -464,6 +483,9 @@ function cleanBackup(o) {
     const d = { name: i.name, note: typeof i.note === "string" ? i.note : "", done: !!i.done,
       store: typeof i.store === "string" ? i.store : "", cat: typeof i.cat === "string" ? i.cat : "", order: Number(i.order) || 0 };
     if (Number.isFinite(i.added)) d.added = i.added;
+    // menu items (sent from Family Specials): which menu week put them here; older backups simply don't have these
+    if (i.menu && typeof i.menu === "object" && WEEK.test(i.menu.week || "")) d.menu = { week: i.menu.week, src: typeof i.menu.src === "string" ? i.menu.src.slice(0, 40) : "Family Specials" };
+    if (typeof i.menuUse === "string" && WEEK.test(i.menuUse)) { d.menuUse = i.menuUse; if (typeof i.menuNote === "string") d.menuNote = i.menuNote.slice(0, 200); }
     out.items[i.id] = d;
   }
   return out;
@@ -507,9 +529,16 @@ $("bkUndo").onclick = () => {
   fromStore(); render(); renderMg(); showWhen(); bkSay(`Put back your earlier list of ${items.size} items.`);
 };
 // ---------- add items sent by another app (Family Specials), without replacing the list ----------
-// Format: { app: "shopping-list-add", version: 1, source, made, items: [{ name, note, store, cat, catWords: [] }] }
+// Format: { app: "shopping-list-add", version: 1 or 2, source, made, week (v2: "YYYY-MM-DD"), items: [{ name, note, store, cat, catWords: [] }] }
+// Rules (deterministic: same list + same items = same result):
+//  - Items this app puts on the list are menu items, marked with their menu week. Your own items are never removed.
+//  - One line per item: a menu item sits under the shop it is on special at this week. If last week's menu line for it
+//    is still there, it moves to the new shop with the new note, rather than a second line being added.
+//  - If you already have your own line for that item at that shop (or the item has no shop), the menu uses your line.
+//  - Last week's menu items that are unticked (not needed) come off. Ticked ones stay, and Done shopping clears them.
 let adding = null;
 const norm = x => String(x ?? "").trim().toLowerCase();
+const SINCE_HANDOFF = Date.UTC(2026, 11, 18, 13); // 19 Dec 2026 Sydney: the first day Family Specials could send items
 function cleanAdd(o) {
   if (!o || o.app !== "shopping-list-add" || !Array.isArray(o.items)) throw new Error("These aren't items this list can add.");
   const src = typeof o.source === "string" && o.source.trim() ? o.source.trim().slice(0, 40) : "another app";
@@ -518,61 +547,152 @@ function cleanAdd(o) {
     store: typeof i.store === "string" ? i.store.trim().slice(0, 40) : "", cat: typeof i.cat === "string" ? i.cat.trim().slice(0, 40) : "",
     catWords: Array.isArray(i.catWords) ? i.catWords.filter(w => typeof w === "string" && w.trim()).slice(0, 8).map(norm) : [] }));
   if (!items.length) throw new Error("There were no items to add.");
-  return { src, made: typeof o.made === "string" ? o.made : "", items };
+  const made = typeof o.made === "string" ? o.made : "";
+  const week = WEEK.test(o.week || "") ? o.week : (/^\d{4}-\d{2}-\d{2}/.test(made) ? made.slice(0, 10) : ymd());
+  // the same name twice in one send becomes one line
+  const seen = new Set(), uniq = items.filter(i => { const k = norm(i.name); if (seen.has(k)) return false; seen.add(k); return true; });
+  return { src, made, week, items: uniq };
 }
+const tagOf = src => `(${src})`;
+const tagged = (note, src) => note ? (note.endsWith(tagOf(src)) ? note : `${note} ${tagOf(src)}`) : "";
+// items sent before menu marks existed: whole note is this app's note, added since the hand-off began, not ticked
+const legacyMenu = (i, src) => !i.menu && !i.menuUse && String(i.note || "").endsWith(tagOf(src)) && Number.isFinite(i.added) && i.added >= SINCE_HANDOFF;
+const isMenu = (i, src) => !!i.menu || legacyMenu(i, src);
 function planAdd(a) {
-  // Works out, without changing anything, what adding would do. Deterministic: same list + same items = same plan.
-  const byName = new Map(); for (const i of items.values()) if (!byName.has(norm(i.name))) byName.set(norm(i.name), i);
+  const all = [...items.values()].sort(byOrder);
   const findGroup = (kind, name) => [...groups.values()].find(g => g.kind === kind && norm(g.name) === norm(name));
   const findCat = (name, words) => findGroup("cat", name) || list("cat").find(g => words.some(w => norm(g.name).includes(w)));
-  return a.items.map(x => {
-    const have = byName.get(norm(x.name));
-    if (have) return { x, have, store: have.store, cat: have.cat };
-    const st = x.store ? findGroup("store", x.store) : null, ct = findCat(x.cat, x.catWords);
-    return { x, have: null, store: st ? st.id : "", newStore: x.store && !st ? x.store : "", cat: ct ? ct.id : "" };
+  const used = new Set();
+  const plan = a.items.map(x => {
+    const st = x.store ? findGroup("store", x.store) : null, sid = st ? st.id : "";
+    const same = i => norm(i.name) === norm(x.name) && !used.has(i.id);
+    const menu = i => isMenu(i, a.src);
+    const own = all.find(i => same(i) && !menu(i) && (x.store ? !!sid && i.store === sid : true));
+    const menuLine = all.find(i => same(i) && menu(i) && i.store === sid) || all.find(i => same(i) && menu(i));
+    let p;
+    if (own) p = { x, kind: "own", have: own, store: own.store, cat: own.cat, absorb: menuLine || null }; // last menu's line for it joins your line
+    else if (menuLine) p = { x, kind: menuLine.store === sid && !(x.store && !sid) ? "update" : "move", have: menuLine, store: sid, newStore: x.store && !st ? x.store : "", cat: menuLine.cat, from: menuLine.store };
+    else { const ct = findCat(x.cat, x.catWords); p = { x, kind: "new", have: null, store: sid, newStore: x.store && !st ? x.store : "", cat: ct ? ct.id : "" }; }
+    if (p.have) used.add(p.have.id);
+    if (p.absorb) used.add(p.absorb.id);
+    return p;
   });
+  // last week's menu lines this send doesn't use: unticked ones come off, ticked ones stay; your own lines only lose the menu's note
+  const drop = all.filter(i => i.menu && !used.has(i.id) && !i.done);
+  const stay = all.filter(i => i.menu && !used.has(i.id) && i.done);
+  const release = all.filter(i => i.menuUse && !used.has(i.id));
+  const legacy = all.filter(i => !used.has(i.id) && legacyMenu(i, a.src) && !i.done);
+  return { plan, drop, stay, release, legacy };
 }
 function showAdd(o) {
   let a; try { a = cleanAdd(o); } catch (e) { setMsg(e.message); return; }
-  adding = { a, plan: planAdd(a) };
-  const back = adding.plan.filter(p => p.have).length, fresh = adding.plan.length - back;
-  const ns = [...new Set(adding.plan.map(p => p.newStore).filter(Boolean))];
-  $("adTitle").textContent = `Add ${adding.plan.length} item${adding.plan.length === 1 ? "" : "s"} from ${a.src}?`;
-  $("adText").textContent = `${fresh} new, and ${back} already on your list${back ? ", which keep their own store and category" : ""}.` +
-    (ns.length ? ` New store${ns.length > 1 ? "s" : ""}: ${ns.join(", ")}.` : "") + " Nothing else on your list changes, and you can undo it afterwards.";
-  $("adList").innerHTML = adding.plan.map(p => `<li><b>${esc(p.x.name)}</b>${p.have ? " <small>Already on your list</small>" : ""}<small>${esc([p.x.note, [gname(p.store) || p.newStore, gname(p.cat)].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</small></li>`).join("");
+  const r = planAdd(a); adding = { a, ...r };
+  const n = r.plan.length, c = k => r.plan.filter(p => p.kind === k).length;
+  const ns = [...new Set(r.plan.map(p => p.newStore).filter(Boolean))];
+  const where = p => gname(p.store) || p.newStore || "No store";
+  $("adTitle").textContent = `Add this week's menu: ${n} item${n === 1 ? "" : "s"} from ${a.src}?`;
+  const parts = [`${c("new")} new`];
+  if (c("move")) parts.push(`${c("move")} moving to the shop with this week's special`);
+  if (c("update")) parts.push(`${c("update")} already on the list from the last menu`);
+  if (c("own")) parts.push(`${c("own")} using your own line`);
+  $("adText").textContent = parts.join(", ") + "." +
+    (r.drop.length ? ` ${r.drop.length} unticked item${r.drop.length === 1 ? "" : "s"} from the last menu come${r.drop.length === 1 ? "s" : ""} off.` : "") +
+    (r.stay.length ? ` ${r.stay.length} ticked item${r.stay.length === 1 ? "" : "s"} from the last menu stay${r.stay.length === 1 ? "s" : ""}, so tap Done shopping once you have ${r.stay.length === 1 ? "it" : "them"}.` : "") +
+    (ns.length ? ` New store${ns.length > 1 ? "s" : ""}: ${ns.join(", ")}.` : "") + " Your own items stay, and you can undo this afterwards.";
+  const li = (nm, sub) => `<li><b>${esc(nm)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</li>`;
+  $("adList").innerHTML = r.plan.map(p => li(p.x.name, [
+      p.kind === "move" ? `Moves from ${gname(p.from) || "No store"} to ${where(p)}` : p.kind === "own" ? (p.absorb ? `Moves from ${gname(p.absorb.store) || "No store"} onto your own line at ${gname(p.store) || "No store"}` : `Uses your line at ${gname(p.store) || "No store"}`) : p.kind === "update" ? (p.store || p.newStore ? `Already at ${where(p)}` : "Already on the list") : where(p),
+      p.x.note].filter(Boolean).join(" · "))).join("") +
+    (r.drop.length ? `<h4>Coming off (last menu, not needed)</h4>` + r.drop.map(i => li(i.name, gname(i.store) || "No store")).join("") : "");
+  $("adOldBox").hidden = !r.legacy.length;
+  if (r.legacy.length) {
+    $("adOldLegend").textContent = `${r.legacy.length} unticked item${r.legacy.length === 1 ? "" : "s"} sent from ${a.src} before menus were marked`;
+    $("adOldText").textContent = "Take them off too: " + r.legacy.map(i => i.name).join(", ");
+    $("adOld").checked = true;
+  }
   $("adMsg").textContent = ""; openSheet($("addSheet")); $("adYes").focus();
 }
 $("adNo").onclick = () => { adding = null; closeSheets(); setMsg("Nothing was added."); };
 $("adYes").onclick = () => {
   if (!adding) return;
   const done = document.querySelector('input[name="adState"]:checked')?.value === "on";
-  const old = JSON.stringify(store), next = JSON.parse(old), tag = `(${adding.a.src})`;
+  const { a } = adding, old = JSON.stringify(store), next = JSON.parse(old);
   const storeIds = new Map();
   let order = maxOrder([...items.values()]);
+  const storeFor = p => {
+    if (p.store || !p.newStore) return p.store;
+    let sid = storeIds.get(norm(p.newStore));
+    if (!sid) { sid = newId("s-"); storeIds.set(norm(p.newStore), sid);
+      next.groups[sid] = { kind: "store", name: p.newStore, order: Object.values(next.groups).filter(g => g.kind === "store").reduce((m, g) => Math.max(m, g.order || 0), 0) + 10 }; }
+    return sid;
+  };
   for (const p of adding.plan) {
-    let sid = p.store;
-    if (!sid && p.newStore) {
-      sid = storeIds.get(norm(p.newStore));
-      if (!sid) { sid = newId("s-"); storeIds.set(norm(p.newStore), sid);
-        next.groups[sid] = { kind: "store", name: p.newStore, order: Object.values(next.groups).filter(g => g.kind === "store").reduce((m, g) => Math.max(m, g.order || 0), 0) + 10 }; }
-    }
-    if (p.have) {
+    const note = tagged(p.x.note, a.src);
+    if (p.kind === "own") {
       const d = next.items[p.have.id];
-      // keep the person's own note; replace only the part this app added last time
-      const mine = String(d.note || "").split(" · ").filter(part => !part.endsWith(tag)).join(" · ");
-      const theirs = p.x.note ? (p.x.note.endsWith(tag) ? p.x.note : `${p.x.note} ${tag}`) : "";
-      d.note = [mine, theirs].filter(Boolean).join(" · "); d.done = done;
+      d.done = done; d.menuUse = a.week; d.menuNote = note; // your own note is left exactly as it is
+      if (p.absorb) delete next.items[p.absorb.id];
+    } else if (p.kind === "move" || p.kind === "update") {
+      const d = next.items[p.have.id], sid = storeFor(p);
+      if (d.store !== sid) { d.store = sid; d.order = (order += 10); }
+      d.note = note; d.done = done; d.menu = { week: a.week, src: a.src };
     } else {
       order += 10;
-      next.items[newId("i-")] = { name: p.x.name, note: p.x.note ? (p.x.note.endsWith(tag) ? p.x.note : `${p.x.note} ${tag}`) : "", done, store: sid || "", cat: p.cat || "", order, added: Date.now() };
+      next.items[newId("i-")] = { name: p.x.name, note, done, store: storeFor(p), cat: p.cat || "", order, added: Date.now(), menu: { week: a.week, src: a.src } };
     }
   }
+  for (const i of adding.drop) delete next.items[i.id];
+  for (const i of adding.release) { const d = next.items[i.id]; if (d) { delete d.menuUse; delete d.menuNote; } }
+  const takeOld = adding.legacy.length && $("adOld").checked;
+  if (takeOld) for (const i of adding.legacy) delete next.items[i.id];
   try { localStorage.setItem(PREV, old); store = next; writeStore(); }
   catch (e) { store = JSON.parse(old); $("adMsg").textContent = "That didn't save. Your list is unchanged."; return; }
-  const n = adding.plan.length; adding = null; closeSheets(); fromStore(); render(); showWhen();
-  setMsg(`Added ${n} item${n === 1 ? "" : "s"}. To take them off again, open Stores & backup and tap Put back the list I had before.`);
+  const n = adding.plan.length, off = adding.drop.length + (takeOld ? adding.legacy.length : 0); adding = null; closeSheets(); fromStore(); render(); showWhen();
+  setMsg(`Added this week's menu: ${n} item${n === 1 ? "" : "s"}${off ? `, and took off ${off} from earlier menus` : ""}. To undo, open Stores & backup and tap Put back the list I had before.`);
 };
+// ---------- tidy: Done shopping and Untick all ----------
+function snapshotUndo(msg) { const snap = JSON.stringify(store);
+  return () => { try { store = JSON.parse(snap); writeStore(); } catch (e) { toast("That didn't undo."); return; } fromStore(); render(); toast(msg); }; }
+function askTidy(kind) {
+  const all = [...items.values()].sort(byOrder);
+  if (kind === "done") {
+    const menu = all.filter(i => isMenu(i, "Family Specials")), mine = all.filter(i => i.menuUse);
+    if (!menu.length && !mine.length) return;
+    $("tdTitle").textContent = "Done shopping?";
+    $("tdText").textContent = `This takes the ${menu.length} menu item${menu.length === 1 ? "" : "s"} off the list.` +
+      (mine.length ? ` ${mine.length} of your own item${mine.length === 1 ? "" : "s"} the menu used stay${mine.length === 1 ? "s" : ""}, without the menu's note.` : "") +
+      " Your own items aren't removed or unticked.";
+    $("tdList").innerHTML = menu.map(i => `<li><b>${esc(i.name)}</b><small>${esc(gname(i.store) || "No store")}${i.done ? "" : " · unticked"}</small></li>`).join("");
+    $("tdYes").textContent = `Take off ${menu.length} menu item${menu.length === 1 ? "" : "s"}`;
+  } else {
+    const on = all.filter(i => i.done);
+    if (!on.length) { toast("Nothing is ticked."); return; }
+    $("tdTitle").textContent = "Untick everything?";
+    $("tdText").textContent = `This unticks all ${on.length} ticked item${on.length === 1 ? "" : "s"}, so nothing shows as needed. Every item stays on the list.`;
+    $("tdList").innerHTML = "";
+    $("tdYes").textContent = `Untick ${on.length} item${on.length === 1 ? "" : "s"}`;
+  }
+  tidyAsk = kind; openSheet($("tidySheet")); $("tdNo").focus();
+}
+function doTidy() {
+  const kind = tidyAsk; if (!kind) return;
+  const undo = snapshotUndo("Put back."), next = JSON.parse(JSON.stringify(store));
+  let n = 0;
+  for (const [id, d] of Object.entries(next.items)) {
+    if (kind === "done") {
+      if (isMenu(d, "Family Specials")) { delete next.items[id]; n++; }
+      else if (d.menuUse) { delete d.menuUse; delete d.menuNote; }
+    } else if (d.done) { d.done = false; n++; }
+  }
+  const old = JSON.stringify(store);
+  try { store = next; writeStore(); } catch (e) { store = JSON.parse(old); toast("That didn't save. Your list is unchanged."); closeSheets(); return; }
+  closeSheets(); fromStore(); render();
+  toast(kind === "done" ? `Took ${n} menu item${n === 1 ? "" : "s"} off. Your own items are still there.` : `Unticked ${n} item${n === 1 ? "" : "s"}.`, undo);
+}
+$("doneShop").onclick = () => askTidy("done");
+$("untickAll").onclick = () => askTidy("untick");
+$("tdYes").onclick = doTidy;
+$("tdNo").onclick = closeSheets;
 function addFromLink() {
   const m = /^#add=([A-Za-z0-9_-]+)$/.exec(location.hash || "");
   if (!m) return;
